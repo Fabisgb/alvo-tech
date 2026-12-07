@@ -7,7 +7,15 @@ const RADAR_TECHS = [
   "python", "aws", "docker", "sql", "java",
   "javascript", "typescript", "react", "node",
   "html", "css", "linux", "git", "ci/cd",
-  "power bi", "excel", "api"
+  "power bi", "excel", "api", "php", "c#", "angular", "vue"
+];
+
+// Repositórios oficiais de vagas de TI no Brasil
+const BRAZIL_JOB_REPOS = [
+  { repo: "backend-br/vagas", area: "Backend" },
+  { repo: "frontendbr/vagas", area: "Frontend" },
+  { repo: "react-brasil/vagas", area: "React / Web" },
+  { repo: "qa-brasil/vagas", area: "QA / Testes" }
 ];
 
 const STORAGE_KEYS = {
@@ -67,7 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
   renderSkills();
   setupQuickTerms();
   registerServiceWorker();
-  fetchJobs("developer");
+  fetchBrazilianJobs("");
 });
 
 function renderSkills() {
@@ -123,7 +131,7 @@ function setupQuickTerms() {
     chip.addEventListener("click", () => {
       const term = chip.dataset.term;
       searchInput.value = term;
-      fetchJobs(term);
+      fetchBrazilianJobs(term);
     });
   });
 }
@@ -131,41 +139,74 @@ function setupQuickTerms() {
 searchForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const term = searchInput.value.trim();
-  if (term) fetchJobs(term);
+  fetchBrazilianJobs(term);
 });
 
 localFilterInput.addEventListener("input", renderJobsList);
 scoreFilterSelect.addEventListener("change", renderJobsList);
 
-async function fetchJobs(term) {
+// Normaliza acentos para facilitar buscas em português (ex: "junior" encontra "júnior")
+function normalizeText(str) {
+  return (str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+// Coleta vagas abertas das comunidades brasileiras via API pública do GitHub
+async function fetchBrazilianJobs(searchTerm = "") {
   setLoading(true);
   try {
-    const url = `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(term)}&limit=30`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const requests = BRAZIL_JOB_REPOS.map(async ({ repo, area }) => {
+      const url = `https://api.github.com/repos/${repo}/issues?state=open&per_page=25`;
+      const res = await fetch(url, {
+        headers: { Accept: "application/vnd.github.v3+json" }
+      });
+      if (!res.ok) return [];
+      const issues = await res.json();
 
-    const data = await response.json();
-    rawJobs = data.jobs || [];
+      // Filtra apenas issues reais (exclui Pull Requests)
+      return issues
+        .filter((item) => !item.pull_request)
+        .map((issue) => ({
+          ...issue,
+          _area: area,
+          _repo: repo
+        }));
+    });
+
+    const results = await Promise.all(requests);
+    let combinedJobs = results.flat();
+
+    // Ordena das mais recentes para as mais antigas
+    combinedJobs.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    // Filtra pelo termo digitado (se houver)
+    const normalizedQuery = normalizeText(searchTerm.trim());
+    if (normalizedQuery) {
+      combinedJobs = combinedJobs.filter((job) => {
+        const labelsText = (job.labels || []).map((l) => l.name).join(" ");
+        const fullBlob = normalizeText(`${job.title} ${labelsText} ${job.body || ""} ${job._area}`);
+        return fullBlob.includes(normalizedQuery);
+      });
+    }
+
+    rawJobs = combinedJobs.slice(0, 45);
 
     document.getElementById("kpi-date").textContent =
       `Atualizado às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 
     analyzeAndRender();
-    setLoading(false, `${rawJobs.length} vagas encontradas`);
+    setLoading(false, `${rawJobs.length} vagas no Brasil`);
   } catch (error) {
-    console.error("Erro ao consultar API:", error);
+    console.error("Erro ao consultar vagas do Brasil:", error);
     setLoading(false, "Falha na conexão", true);
     document.getElementById("jobs-list").innerHTML = `
       <div class="empty-state">
-        Não foi possível conectar ao servidor de vagas no momento. Tente novamente em instantes.
+        Não foi possível carregar as vagas agora (limite temporário da API). Aguarde alguns segundos e tente novamente.
       </div>
     `;
   }
-}
-
-function stripHtml(html) {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  return (doc.body.textContent || "").toLowerCase();
 }
 
 function escapeRegex(str) {
@@ -177,13 +218,34 @@ function hasTechInText(text, tech) {
   return pattern.test(text);
 }
 
+// Extrai empresa, localidade e modalidade a partir do título e das labels do GitHub
+function parseBrazilianMetadata(job) {
+  const title = job.title || "Vaga de Tecnologia";
+  const labels = (job.labels || []).map((l) => l.name);
+
+  // Tenta extrair empresa se vier no formato "[Local] Cargo na Empresa" ou "Cargo @ Empresa"
+  let company = `Comunidade ${job._area}`;
+  const atMatch = title.match(/(?:@|\bna\b|\bno\b|\bem\b)\s+([A-Za-zÀ-ÿ0-9 ._-]{2,35})$/i);
+  if (atMatch && atMatch[1]) {
+    company = atMatch[1].trim();
+  }
+
+  // Extrai tags relevantes (Remoto, Júnior, Pleno, SP, RJ, CLT, PJ)
+  const metaLabels = labels.slice(0, 4).join(" • ");
+  const location = metaLabels || "Brasil • Remoto / Híbrido";
+
+  return { title, company, location };
+}
+
 function analyzeAndRender() {
   const techCounts = {};
   const monitoredArray = Array.from(allMonitoredTechs);
 
   processedJobs = rawJobs.map((job) => {
-    const cleanText = stripHtml(job.description || "");
-    const foundTechs = monitoredArray.filter((tech) => hasTechInText(cleanText, tech));
+    const labelsStr = (job.labels || []).map((l) => l.name).join(" ");
+    const fullText = `${job.title || ""} ${labelsStr} ${job.body || ""}`.toLowerCase();
+
+    const foundTechs = monitoredArray.filter((tech) => hasTechInText(fullText, tech));
 
     foundTechs.forEach((tech) => {
       techCounts[tech] = (techCounts[tech] || 0) + 1;
@@ -195,15 +257,17 @@ function analyzeAndRender() {
       ? Math.round((matchedTechs.length / foundTechs.length) * 100)
       : 0;
 
+    const { title, company, location } = parseBrazilianMetadata(job);
+
     return {
-      title: job.title || "N/A",
-      company: job.company_name || "N/A",
-      location: job.candidate_required_location || "Remoto",
+      title,
+      company,
+      location,
       score,
       foundTechs,
       matchedTechs,
       missingTechs,
-      url: job.url || "#"
+      url: job.html_url || "#"
     };
   });
 
@@ -224,16 +288,19 @@ function updateKPIs() {
 
   if (techRanking.length > 0) {
     document.getElementById("kpi-top-tech").textContent = techRanking[0][0].toUpperCase();
-    document.getElementById("kpi-top-tech-count").textContent = `${techRanking[0][1]} menções`;
+    document.getElementById("kpi-top-tech-count").textContent = `${techRanking[0][1]} vagas pedem`;
   } else {
     document.getElementById("kpi-top-tech").textContent = "—";
-    document.getElementById("kpi-top-tech-count").textContent = "0 menções";
+    document.getElementById("kpi-top-tech-count").textContent = "0 ocorrências";
   }
 
   if (processedJobs.length > 0) {
     const best = processedJobs[0];
     document.getElementById("kpi-best-match").textContent = `${best.score}%`;
-    document.getElementById("kpi-best-role").textContent = `${best.title} (${best.company})`;
+    document.getElementById("kpi-best-role").textContent = best.title;
+  } else {
+    document.getElementById("kpi-best-match").textContent = "0%";
+    document.getElementById("kpi-best-role").textContent = "Nenhuma vaga no filtro";
   }
 
   const highFitCount = processedJobs.filter((j) => j.score >= 50).length;
@@ -243,7 +310,7 @@ function updateKPIs() {
 function renderTechChart() {
   const container = document.getElementById("tech-bars");
   if (techRanking.length === 0) {
-    container.innerHTML = `<p class="empty-state">Nenhuma tecnologia identificada nas descrições.</p>`;
+    container.innerHTML = `<p class="empty-state">Nenhuma tecnologia identificada nas vagas filtradas.</p>`;
     return;
   }
 
@@ -268,14 +335,15 @@ function renderTechChart() {
 
 function renderJobsList() {
   const container = document.getElementById("jobs-list");
-  const textQuery = localFilterInput.value.trim().toLowerCase();
+  const textQuery = normalizeText(localFilterInput.value.trim());
   const scoreMode = scoreFilterSelect.value;
 
   const visibleJobs = processedJobs.filter((job) => {
     const matchesText =
       !textQuery ||
-      job.title.toLowerCase().includes(textQuery) ||
-      job.company.toLowerCase().includes(textQuery);
+      normalizeText(job.title).includes(textQuery) ||
+      normalizeText(job.company).includes(textQuery) ||
+      normalizeText(job.location).includes(textQuery);
 
     const matchesScore =
       scoreMode === "all" ||
@@ -286,7 +354,7 @@ function renderJobsList() {
   });
 
   if (visibleJobs.length === 0) {
-    container.innerHTML = `<div class="empty-state">Nenhuma vaga corresponde aos filtros aplicados.</div>`;
+    container.innerHTML = `<div class="empty-state">Nenhuma vaga brasileira encontrada com esses filtros. Tente limpar a busca ou escolher outra área.</div>`;
     return;
   }
 
@@ -304,7 +372,7 @@ function renderJobsList() {
               }">${t.toUpperCase()}</span>`;
             })
             .join("")
-        : `<span class="tag-skill">Stack não especificada</span>`;
+        : `<span class="tag-skill">Ver requisitos na descrição</span>`;
 
       return `
         <article class="job-item">
@@ -316,7 +384,7 @@ function renderJobsList() {
           <div class="job-actions">
             <span class="score-pill ${scoreClass}">Match: ${job.score}%</span>
             <a href="${job.url}" target="_blank" rel="noopener noreferrer" class="btn-apply">
-              Acessar Vaga ↗
+              Ver Vaga BR ↗
             </a>
           </div>
         </article>
@@ -328,10 +396,11 @@ function renderJobsList() {
 btnExportCsv.addEventListener("click", () => {
   if (processedJobs.length === 0) return;
 
-  const headers = ["Titulo", "Empresa", "Match (%)", "Skills Dominadas", "Gaps Tecnicos", "Link"];
+  const headers = ["Titulo", "Empresa_Comunidade", "Modalidade_Tags", "Match (%)", "Skills Dominadas", "Gaps Tecnicos", "Link"];
   const rows = processedJobs.map((job) => [
     `"${job.title.replace(/"/g, '""')}"`,
     `"${job.company.replace(/"/g, '""')}"`,
+    `"${job.location.replace(/"/g, '""')}"`,
     `"${job.score}%"`,
     `"${job.matchedTechs.join(", ").toUpperCase()}"`,
     `"${job.missingTechs.join(", ").toUpperCase()}"`,
@@ -344,7 +413,7 @@ btnExportCsv.addEventListener("click", () => {
 
   const link = document.createElement("a");
   link.href = url;
-  link.download = `alvo_tech_relatorio_${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `alvo_tech_vagas_brasil_${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 });
@@ -352,7 +421,7 @@ btnExportCsv.addEventListener("click", () => {
 function setLoading(isLoading, label = "Pronto", isError = false) {
   btnSearch.disabled = isLoading;
   btnSearch.textContent = isLoading ? "Buscando..." : "Mirar Vagas";
-  statusBadge.textContent = isLoading ? "Coletando dados..." : label;
+  statusBadge.textContent = isLoading ? "Coletando vagas BR..." : label;
   statusBadge.className = `badge-live ${isLoading ? "loading" : ""}`;
   statusBadge.style.color = isError ? "#f87171" : "";
 }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b0f19" />
-  <meta name="description" content="Alvo Tech — Plataforma de inteligência de mercado tech, análise de demanda e compatibilidade de vagas." />
+  <meta name="description" content="Alvo Tech — Plataforma de inteligência de mercado tech, análise de demanda e compatibilidade de vagas no Brasil." />
   <title>Alvo Tech | Inteligência de Mercado &amp; Match de Vagas</title>
   <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg" />
   <link rel="manifest" href="manifest.json" />
@@ -43,7 +43,7 @@
       <!-- Coleta de Dados -->
       <div class="card">
         <div class="card-header">
-          <h2>1. Radar de Oportunidades</h2>
+          <h2>1. Radar de Vagas (Brasil • PT-BR)</h2>
           <span class="badge-live" id="status-badge">Pronto</span>
         </div>
 
@@ -51,9 +51,8 @@
           <input
             type="text"
             id="search-input"
-            value="developer"
-            placeholder="Cargo ou tecnologia (ex: python, data, frontend, cloud)..."
-            required
+            value=""
+            placeholder="Ex: python, junior, remoto, react, rio de janeiro..."
           />
           <button type="submit" id="btn-search" class="btn btn-primary">
             Mirar Vagas
@@ -61,12 +60,13 @@
         </form>
 
         <div class="quick-terms">
-          <span>Áreas:</span>
-          <button type="button" class="chip-term" data-term="developer">Developer</button>
+          <span>Filtros BR:</span>
+          <button type="button" class="chip-term" data-term="">Todas Recentes</button>
+          <button type="button" class="chip-term" data-term="remoto">Remoto</button>
+          <button type="button" class="chip-term" data-term="junior">Júnior</button>
           <button type="button" class="chip-term" data-term="python">Python</button>
-          <button type="button" class="chip-term" data-term="data">Dados / BI</button>
-          <button type="button" class="chip-term" data-term="frontend">Frontend</button>
-          <button type="button" class="chip-term" data-term="devops">DevOps / Cloud</button>
+          <button type="button" class="chip-term" data-term="react">React</button>
+          <button type="button" class="chip-term" data-term="rio de janeiro">RJ</button>
         </div>
       </div>
 
