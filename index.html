@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="description" content="Alvo Tech — Plataforma de inteligência de mercado tech, análise de demanda e compatibilidade de vagas." />
+  <title>Alvo Tech | Inteligência de Mercado &amp; Match de Vagas</title>
+  <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cabeçalho -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/img/logo.svg" alt="Logomarca Alvo Tech" class="brand-logo" width="48" height="48" />
+        <div>
+          <div class="brand-title-row">
+            <h1>Alvo Tech</h1>
+            <span class="brand-tag">DATA &amp; MATCH</span>
+          </div>
+          <p class="subtitle">Inteligência de Mercado &amp; Análise de Aderência Profissional</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-reset-skills" class="btn btn-ghost" title="Restaurar skills iniciais">
+          ↺ Restaurar Perfil
+        </button>
+        <button id="btn-export-csv" class="btn btn-secondary" disabled>
+          ⬇ Exportar Relatório CSV
+        </button>
+      </div>
+    </header>
+
+    <!-- Painel de Configuração -->
+    <section class="control-grid">
+      <!-- Coleta de Dados -->
+      <div class="card">
+        <div class="card-header">
+          <h2>1. Radar de Oportunidades</h2>
+          <span class="badge-live" id="status-badge">Pronto</span>
+        </div>
+
+        <form id="search-form" class="search-bar">
+          <input
+            type="text"
+            id="search-input"
+            value="developer"
+            placeholder="Cargo ou tecnologia (ex: python, data, frontend, cloud)..."
+            required
+          />
+          <button type="submit" id="btn-search" class="btn btn-primary">
+            Mirar Vagas
+          </button>
+        </form>
+
+        <div class="quick-terms">
+          <span>Áreas:</span>
+          <button type="button" class="chip-term" data-term="developer">Developer</button>
+          <button type="button" class="chip-term" data-term="python">Python</button>
+          <button type="button" class="chip-term" data-term="data">Dados / BI</button>
+          <button type="button" class="chip-term" data-term="frontend">Frontend</button>
+          <button type="button" class="chip-term" data-term="devops">DevOps / Cloud</button>
+        </div>
+      </div>
+
+      <!-- Perfil Técnico -->
+      <div class="card">
+        <div class="card-header">
+          <h2>2. Seu Perfil Técnico</h2>
+          <span class="hint">Clique nas tags para ativar ou desativar</span>
+        </div>
+
+        <div id="skills-container" class="skills-grid"></div>
+
+        <form id="add-skill-form" class="add-skill-row">
+          <input
+            type="text"
+            id="new-skill-input"
+            placeholder="Adicionar skill personalizada (ex: typescript, docker, power bi)..."
+          />
+          <button type="submit" class="btn btn-ghost">+ Incluir</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Indicadores Executivos (KPIs) -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Vagas Mapeadas</span>
+        <strong class="kpi-value" id="kpi-total">0</strong>
+        <span class="kpi-foot" id="kpi-date">Aguardando busca</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Tecnologia Mais Pedida</span>
+        <strong class="kpi-value accent-cyan" id="kpi-top-tech">—</strong>
+        <span class="kpi-foot" id="kpi-top-tech-count">0 ocorrências</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Maior Índice de Match</span>
+        <strong class="kpi-value accent-green" id="kpi-best-match">0%</strong>
+        <span class="kpi-foot" id="kpi-best-role">Nenhuma vaga avaliada</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Vagas no Alvo (≥ 50%)</span>
+        <strong class="kpi-value accent-purple" id="kpi-high-fit">0</strong>
+        <span class="kpi-foot">Alta compatibilidade técnica</span>
+      </div>
+    </section>
+
+    <!-- Painel Analítico -->
+    <main class="dashboard-main">
+      <!-- Demanda de Mercado -->
+      <aside class="card chart-card">
+        <div class="card-header">
+          <h2>Demanda por Tecnologia</h2>
+          <span class="hint">Top 8 stacks</span>
+        </div>
+        <div id="tech-bars" class="tech-bars">
+          <p class="empty-state">Execute uma busca para visualizar o ranking de tecnologias.</p>
+        </div>
+      </aside>
+
+      <!-- Ranking de Vagas -->
+      <section class="card jobs-card">
+        <div class="card-header jobs-header">
+          <div>
+            <h2>Vagas Ranqueadas por Aderência</h2>
+            <p class="hint">Verde = você domina • Cinza = gap técnico na vaga</p>
+          </div>
+
+          <div class="filter-controls">
+            <input
+              type="text"
+              id="local-filter-input"
+              class="local-filter"
+              placeholder="Filtrar por cargo ou empresa..."
+            />
+            <select id="score-filter-select" class="score-select" aria-label="Filtrar por pontuação">
+              <option value="all">Todas as vagas</option>
+              <option value="matched">Match &gt; 0%</option>
+              <option value="target">No Alvo (≥ 50%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="jobs-list" class="jobs-list">
+          <div class="empty-state">
+            Clique em <strong>Mirar Vagas</strong> para coletar oportunidades reais e calcular seu Match Score.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Alvo Tech • Inteligência de Mercado &amp; Análise de Carreira em Tecnologia</p>
+    </footer>
+  </div>
+
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
